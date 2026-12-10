@@ -216,7 +216,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [authToken]);
 
   useEffect(() => {
-    void refreshAuthStatus();
+    const cleanPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
+    const isAdminRoute =
+      cleanPath === '/owner-access' ||
+      cleanPath === '/owner-dashboard' ||
+      cleanPath.startsWith('/owner-dashboard/') ||
+      cleanPath === '/admin' ||
+      cleanPath.startsWith('/admin/');
+
+    if (isAdminRoute) {
+      void refreshAuthStatus();
+    } else {
+      setAuthLoading(false);
+    }
+
     void fetchPublicPrivateSpaceApi()
       .then((info) => setPrivateSpaceInfo(info))
       .catch(() => {});

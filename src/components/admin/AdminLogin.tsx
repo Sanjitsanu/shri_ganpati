@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Eye,
@@ -38,6 +38,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
     storageConfigured,
     storageError,
     authConfigured,
+    refreshAuthStatus,
     sessionExpiredNotice,
     clearSessionExpiredNotice,
     loginAdmin,
@@ -45,6 +46,10 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
     theme,
     toggleTheme,
   } = useStore();
+
+  useEffect(() => {
+    void refreshAuthStatus();
+  }, []);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');

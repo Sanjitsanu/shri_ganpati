@@ -15,7 +15,6 @@ import {
   getPrivateSpaceInfo,
   getStoredOrders,
   isAuthConfigured,
-  isPersistentStorageConfigured,
   reloadEnvAccounts,
   revokeBearerSession,
   savePrivateSpaceInfo,
@@ -24,7 +23,10 @@ import {
   verifyBearerSession,
   type AdminSession,
 } from './server/adminService.ts';
-import { StorageNotConfiguredError } from './server/redisStore.ts';
+import {
+  classifyRedisConnectionError,
+  validateRedisConfig,
+} from './server/redisStore.ts';
 
 interface AuthenticatedRequest extends Request {
   admin?: AdminSession;
@@ -57,7 +59,7 @@ async function requireAdminAuth(
     req.admin = session;
     next();
   } catch (err) {
-    console.error('[auth] Session verification failed:', err instanceof Error ? err.message : 'unknown');
+    console.warn('[auth] Session verification failed:', err instanceof Error ? err.message : 'unknown');
     res.status(503).json({
       error: 'Persistent session storage is unavailable.',
     });
@@ -94,10 +96,9 @@ async function startServer() {
         '[auth] Upstash Redis connected; admin accounts awaiting configuration.'
       );
     }
-  } catch (err) {
-    console.warn(
-      '[auth] Startup storage inspection warning:',
-      err instanceof Error ? err.message : 'unknown'
+  } catch {
+    console.log(
+      '[auth] Persistent session storage check deferred until valid Upstash Redis REST credentials are configured.'
     );
   }
 
@@ -130,11 +131,11 @@ async function startServer() {
   // Public auth status check (never exposes usernames or passwords)
   app.get('/api/admin/auth/status', async (req: Request, res: Response) => {
     try {
-      const storageConfigured = isPersistentStorageConfigured();
-      if (!storageConfigured) {
+      const configCheck = validateRedisConfig();
+      if (!configCheck.valid) {
         res.json({
           storageConfigured: false,
-          storageError: new StorageNotConfiguredError().message,
+          storageError: configCheck.reason,
           configured: false,
           authenticated: false,
           admin: null,
@@ -164,11 +165,9 @@ async function startServer() {
         retryAfterSeconds: rate.retryAfterSeconds,
       });
     } catch (err) {
-      console.error('[auth/status] Error:', err instanceof Error ? err.message : 'unknown');
-      res.status(503).json({
+      res.json({
         storageConfigured: false,
-        storageError:
-          'Could not connect to persistent session storage. Verify UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.',
+        storageError: classifyRedisConnectionError(err),
         configured: false,
         authenticated: false,
         admin: null,
@@ -226,9 +225,9 @@ async function startServer() {
         inactivityTimeoutMs: result.inactivityTimeoutMs,
       });
     } catch (err) {
-      console.error('[auth/login] Error:', err instanceof Error ? err.message : 'unknown');
+      console.warn('[auth/login] Storage error:', err instanceof Error ? err.message : 'unknown');
       res.status(503).json({
-        error: 'Authentication service is temporarily unavailable.',
+        error: classifyRedisConnectionError(err),
       });
     }
   });

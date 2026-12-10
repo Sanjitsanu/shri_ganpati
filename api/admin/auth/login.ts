@@ -1,4 +1,5 @@
 import { authenticateAdmin } from '../../../server/adminService.ts';
+import { classifyRedisConnectionError } from '../../../server/redisStore.ts';
 import {
   type ServerlessRequest,
   type ServerlessResponse,
@@ -49,9 +50,9 @@ export default async function handler(
       inactivityTimeoutMs: result.inactivityTimeoutMs,
     });
   } catch (err) {
-    console.error('[api/admin/auth/login] Error:', err instanceof Error ? err.message : 'unknown');
+    console.warn('[api/admin/auth/login] Storage error:', err instanceof Error ? err.message : 'unknown');
     sendJson(res, 503, {
-      error: 'Authentication service is temporarily unavailable.',
+      error: classifyRedisConnectionError(err),
     });
   }
 }

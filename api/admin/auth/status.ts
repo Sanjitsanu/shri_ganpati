@@ -4,7 +4,10 @@ import {
   isAuthConfigured,
   verifyBearerSession,
 } from '../../../server/adminService.ts';
-import { validateRedisConfig } from '../../../server/redisStore.ts';
+import {
+  classifyRedisConnectionError,
+  validateRedisConfig,
+} from '../../../server/redisStore.ts';
 import {
   type ServerlessRequest,
   type ServerlessResponse,
@@ -64,16 +67,9 @@ export default async function handler(
       retryAfterSeconds: rate.retryAfterSeconds,
     });
   } catch (err) {
-    const rawMsg = err instanceof Error ? err.message : '';
-    console.error('[api/admin/auth/status] Error:', rawMsg || 'unknown');
-
-    const hint = /unauthorized|token|401|forbidden/i.test(rawMsg)
-      ? 'Upstash Redis rejected the request (invalid UPSTASH_REDIS_REST_TOKEN). Copy the exact REST Token from Upstash → Details → REST API, update Vercel Environment Variables, and Redeploy.'
-      : 'Could not connect to Upstash Redis. Verify UPSTASH_REDIS_REST_URL (must be https://... from REST API tab) and UPSTASH_REDIS_REST_TOKEN in Vercel → Settings → Environment Variables, then Redeploy.';
-
-    sendJson(res, 503, {
+    sendJson(res, 200, {
       storageConfigured: false,
-      storageError: hint,
+      storageError: classifyRedisConnectionError(err),
       configured: false,
       authenticated: false,
       admin: null,

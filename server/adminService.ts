@@ -909,32 +909,36 @@ export async function deleteStoredOrder(id: string): Promise<boolean> {
 
 export async function getPrivateSpaceInfo(): Promise<PrivateSpaceInfo> {
   if (!isRedisConfigured()) return DEFAULT_PRIVATE_SPACE;
-  const redis = getRedisClient();
-  const raw = await redis.get<string | null>(KEY_PRIVATE_SPACE);
-  const stored = safeParseJson<Partial<PrivateSpaceInfo> | null>(raw, null);
-  if (!stored) return DEFAULT_PRIVATE_SPACE;
+  try {
+    const redis = getRedisClient();
+    const raw = await redis.get<string | null>(KEY_PRIVATE_SPACE);
+    const stored = safeParseJson<Partial<PrivateSpaceInfo> | null>(raw, null);
+    if (!stored) return DEFAULT_PRIVATE_SPACE;
 
-  return {
-    title: stored.title?.trim() || DEFAULT_PRIVATE_SPACE.title,
-    capacityNote:
-      stored.capacityNote?.trim() || DEFAULT_PRIVATE_SPACE.capacityNote,
-    pricingNote:
-      stored.pricingNote?.trim() || DEFAULT_PRIVATE_SPACE.pricingNote,
-    slotsNote: stored.slotsNote?.trim() || DEFAULT_PRIVATE_SPACE.slotsNote,
-    amenities: Array.isArray(stored.amenities)
-      ? stored.amenities.filter(
-          (a): a is string => typeof a === 'string' && a.trim().length > 0
-        )
-      : DEFAULT_PRIVATE_SPACE.amenities,
-    bookingOpen:
-      typeof stored.bookingOpen === 'boolean'
-        ? stored.bookingOpen
-        : DEFAULT_PRIVATE_SPACE.bookingOpen,
-    updatedAt:
-      typeof stored.updatedAt === 'number' ? stored.updatedAt : Date.now(),
-    updatedBy:
-      typeof stored.updatedBy === 'string' ? stored.updatedBy : 'Admin',
-  };
+    return {
+      title: stored.title?.trim() || DEFAULT_PRIVATE_SPACE.title,
+      capacityNote:
+        stored.capacityNote?.trim() || DEFAULT_PRIVATE_SPACE.capacityNote,
+      pricingNote:
+        stored.pricingNote?.trim() || DEFAULT_PRIVATE_SPACE.pricingNote,
+      slotsNote: stored.slotsNote?.trim() || DEFAULT_PRIVATE_SPACE.slotsNote,
+      amenities: Array.isArray(stored.amenities)
+        ? stored.amenities.filter(
+            (a): a is string => typeof a === 'string' && a.trim().length > 0
+          )
+        : DEFAULT_PRIVATE_SPACE.amenities,
+      bookingOpen:
+        typeof stored.bookingOpen === 'boolean'
+          ? stored.bookingOpen
+          : DEFAULT_PRIVATE_SPACE.bookingOpen,
+      updatedAt:
+        typeof stored.updatedAt === 'number' ? stored.updatedAt : Date.now(),
+      updatedBy:
+        typeof stored.updatedBy === 'string' ? stored.updatedBy : 'Admin',
+    };
+  } catch {
+    return DEFAULT_PRIVATE_SPACE;
+  }
 }
 
 export async function savePrivateSpaceInfo(

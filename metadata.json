@@ -1,0 +1,6 @@
+{
+  "name": "Shri Ganpati Cake Palace",
+  "description": "Artisanal cakes, traditional sweets, chocolates, snacks, celebration essentials, and private party space booking with local catalog management and WhatsApp ordering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

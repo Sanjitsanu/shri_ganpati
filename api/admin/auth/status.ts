@@ -2,10 +2,9 @@ import {
   INACTIVITY_TIMEOUT_MS,
   checkLoginRateLimit,
   isAuthConfigured,
-  isPersistentStorageConfigured,
   verifyBearerSession,
 } from '../../../server/adminService.ts';
-import { StorageNotConfiguredError } from '../../../server/redisStore.ts';
+import { validateRedisConfig } from '../../../server/redisStore.ts';
 import {
   type ServerlessRequest,
   type ServerlessResponse,
@@ -27,10 +26,11 @@ export default async function handler(
   }
 
   try {
-    if (!isPersistentStorageConfigured()) {
+    const configCheck = validateRedisConfig();
+    if (!configCheck.valid) {
       sendJson(res, 200, {
         storageConfigured: false,
-        storageError: new StorageNotConfiguredError().message,
+        storageError: configCheck.reason,
         configured: false,
         authenticated: false,
         admin: null,
@@ -64,11 +64,16 @@ export default async function handler(
       retryAfterSeconds: rate.retryAfterSeconds,
     });
   } catch (err) {
-    console.error('[api/admin/auth/status] Error:', err instanceof Error ? err.message : 'unknown');
+    const rawMsg = err instanceof Error ? err.message : '';
+    console.error('[api/admin/auth/status] Error:', rawMsg || 'unknown');
+
+    const hint = /unauthorized|token|401|forbidden/i.test(rawMsg)
+      ? 'Upstash Redis rejected the request (invalid UPSTASH_REDIS_REST_TOKEN). Copy the exact REST Token from Upstash → Details → REST API, update Vercel Environment Variables, and Redeploy.'
+      : 'Could not connect to Upstash Redis. Verify UPSTASH_REDIS_REST_URL (must be https://... from REST API tab) and UPSTASH_REDIS_REST_TOKEN in Vercel → Settings → Environment Variables, then Redeploy.';
+
     sendJson(res, 503, {
       storageConfigured: false,
-      storageError:
-        'Could not connect to persistent session storage. Verify UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.',
+      storageError: hint,
       configured: false,
       authenticated: false,
       admin: null,

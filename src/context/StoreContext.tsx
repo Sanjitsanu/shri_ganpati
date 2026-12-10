@@ -200,11 +200,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         setAdminUser(null);
         setAuthToken(null);
       }
-    } catch {
+    } catch (err) {
       // Keep fail-closed state on network or storage configuration error
       setStorageConfigured(false);
       setStorageError(
-        'Could not reach authentication server or persistent session storage is not configured.'
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not reach authentication server or persistent session storage is not configured.'
       );
       setAdminUser(null);
       setAuthToken(null);

@@ -47,10 +47,22 @@ export async function fetchAuthStatus(
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     cache: 'no-store',
   });
-  if (!res.ok) {
-    throw new Error('Failed to check authentication status.');
+  const data = await parseJsonSafe(res);
+  if (typeof data.storageConfigured === 'boolean') {
+    return data as unknown as AuthStatusResponse;
   }
-  return (await res.json()) as AuthStatusResponse;
+  if (!res.ok) {
+    const serverMsg =
+      typeof data.storageError === 'string'
+        ? data.storageError
+        : typeof data.error === 'string'
+          ? data.error
+          : `Authentication API returned HTTP ${res.status}. Check Vercel Function Logs for /api/admin/auth/status.`;
+    throw new Error(serverMsg);
+  }
+  throw new Error(
+    'Authentication API returned an unexpected response instead of JSON. Check Vercel rewrites and /api/admin/auth/status.'
+  );
 }
 
 export async function setupAdminAccountsApi(

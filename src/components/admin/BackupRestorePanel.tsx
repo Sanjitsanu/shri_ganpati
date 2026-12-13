@@ -30,7 +30,6 @@ export const BackupRestorePanel: React.FC = () => {
     replaceAllProductsFromBackup,
     mergeProductsFromBackup,
     clearCatalogCompletely,
-    logAdminAction,
   } = useStore();
 
   const zipInputRef = useRef<HTMLInputElement | null>(null);
@@ -49,10 +48,6 @@ export const BackupRestorePanel: React.FC = () => {
     setStatusMessage(null);
     try {
       const result = await exportFullBackupZip(products, settings);
-      logAdminAction(
-        'BACKUP_EXPORT',
-        `Exported full ZIP (${result.productCount} products, ${result.imageCount} images)`
-      );
       setStatusMessage({
         type: 'success',
         text: `Downloaded full backup ZIP (${result.productCount} products, ${result.imageCount} images).`,

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Copy, MessageCircle, Minus, Plus, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { submitCustomerOrderApi } from '../services/adminApi';
 import {
   buildWhatsAppOrderMessage,
   buildWhatsAppOrderUrl,
@@ -55,21 +54,6 @@ export const QuickWhatsAppModal: React.FC<QuickWhatsAppModalProps> = ({
       return;
     }
     setError('');
-    void submitCustomerOrderApi({
-      type: 'order',
-      customerName: customer.name.trim(),
-      customerPhone: customer.phone.trim(),
-      note: customer.note.trim(),
-      items: [
-        {
-          name: product.name,
-          category: product.category,
-          quantity,
-          unitPrice: product.price,
-        },
-      ],
-      totalAmount: subtotal,
-    });
   };
 
   const handleCopy = async () => {

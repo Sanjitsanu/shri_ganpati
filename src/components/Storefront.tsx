@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Instagram,
+  Lock,
   MapPin,
   MessageCircle,
   Phone,
@@ -16,7 +17,6 @@ import {
   PRIVATE_SPACE_PHOTOS,
 } from '../constants/categories';
 import { useStore } from '../context/StoreContext';
-import { submitCustomerOrderApi } from '../services/adminApi';
 import { BUSINESS_INFO } from '../services/localStore';
 import {
   buildGoogleMapsSearchUrl,
@@ -30,22 +30,18 @@ import {
 import { ProductCard } from './ProductCard';
 
 interface StorefrontProps {
+  onOpenAdmin: () => void;
   onQuickWhatsApp: (product: Product, quantity: number) => void;
 }
 
 type SortOption = 'newest' | 'price-asc' | 'price-desc' | 'name';
 
 export const Storefront: React.FC<StorefrontProps> = ({
+  onOpenAdmin,
   onQuickWhatsApp,
 }) => {
-  const {
-    availableProducts,
-    settings,
-    privateSpaceInfo,
-    addToCart,
-    customer,
-    updateCustomer,
-  } = useStore();
+  const { availableProducts, settings, addToCart, customer, updateCustomer } =
+    useStore();
 
   const [selectedCategory, setSelectedCategory] = useState<
     'All' | ProductCategory
@@ -125,14 +121,6 @@ export const Storefront: React.FC<StorefrontProps> = ({
       return;
     }
     setLoungeValidationError('');
-    void submitCustomerOrderApi({
-      type: 'private_space',
-      customerName: customer.name.trim(),
-      customerPhone: customer.phone.trim(),
-      note: loungeDateNote.trim() || 'Private Space Booking Inquiry',
-      items: [],
-      totalAmount: 0,
-    });
   };
 
   return (
@@ -345,30 +333,22 @@ export const Storefront: React.FC<StorefrontProps> = ({
         {availableProducts.length === 0 ? (
           <div className="mt-8 p-8 sm:p-12 bg-white border border-[#E7E0D5] rounded-2xl text-center max-w-2xl mx-auto">
             <h3 className="font-display text-2xl sm:text-3xl font-semibold text-[#1C1917]">
-              Freshly Prepared Daily — Order Directly on WhatsApp
+              Ready for Your Product Photos &amp; Menu
             </h3>
             <p className="mt-2.5 text-sm sm:text-base text-[#57534E] leading-relaxed">
-              Our online menu is being updated. Call us or message our
-              WhatsApp order desk anytime for custom cakes, fresh sweets,
-              snacks, chocolates, birthday kits, and private lounge bookings.
+              No products have been uploaded on this device yet. Open the Admin
+              Dashboard to add your cakes, sweets, snacks, chocolates, birthday
+              items, and booking packages—or restore an existing backup ZIP file.
             </p>
             <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-              <a
-                href={`https://wa.me/${settings.whatsappNumber.replace(/[^\d]/g, '')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white text-sm font-semibold transition-colors"
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#7C2D12] hover:bg-[#9A3412] text-white text-sm font-semibold transition-colors cursor-pointer"
               >
-                <MessageCircle className="w-4 h-4" />
-                <span>WhatsApp Order ({settings.whatsappNumber})</span>
-              </a>
-              <a
-                href={`tel:${settings.whatsappNumber}`}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-[#D6CEC2] bg-[#FAF8F5] hover:bg-[#F3EFE8] text-[#1C1917] text-sm font-semibold transition-colors"
-              >
-                <Phone className="w-4 h-4 text-[#7C2D12]" />
-                <span>Call Now</span>
-              </a>
+                <Lock className="w-4 h-4" />
+                <span>Open Admin Dashboard</span>
+              </button>
             </div>
           </div>
         ) : filteredProducts.length === 0 ? (
@@ -538,32 +518,16 @@ export const Storefront: React.FC<StorefrontProps> = ({
           </div>
 
           <div className="lg:col-span-6 bg-white border border-[#E7E0D5] rounded-2xl p-6 sm:p-8 flex flex-col justify-center">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-medium text-[#7C2D12]">
-                06. Private Space Booking
-              </p>
-              <span
-                className={`text-xs font-semibold ${
-                  privateSpaceInfo.bookingOpen
-                    ? 'text-[#15803D]'
-                    : 'text-[#B45309]'
-                }`}
-              >
-                {privateSpaceInfo.bookingOpen
-                  ? 'Bookings Open'
-                  : 'Limited Availability — Call to Confirm'}
-              </span>
-            </div>
+            <p className="text-xs font-medium text-[#7C2D12]">
+              06. Private Space Booking
+            </p>
             <h2 className="mt-1 font-display text-3xl sm:text-4xl font-semibold text-[#1C1917]">
-              {privateSpaceInfo.title}
+              Host Your Celebration With Us
             </h2>
             <p className="mt-3 text-sm sm:text-base text-[#57534E] leading-relaxed">
-              {privateSpaceInfo.capacityNote}. {privateSpaceInfo.pricingNote}.
-            </p>
-            <p className="mt-2 text-xs text-[#78716C]">
-              {privateSpaceInfo.slotsNote}
-              {privateSpaceInfo.amenities.length > 0 &&
-                ` · ${privateSpaceInfo.amenities.join(' · ')}`}
+              Reserve our warm, private celebration lounge for surprise birthday
+              cake-cuttings, family anniversaries, and intimate gatherings—with
+              custom cakes, snacks, and cold drinks served fresh.
             </p>
 
             {privateSpacePackages.length > 0 && (
@@ -838,7 +802,7 @@ export const Storefront: React.FC<StorefrontProps> = ({
 
           <div className="space-y-3">
             <p className="font-semibold text-[#1C1917]">
-              Contact &amp; Directions
+              Contact, Maps &amp; Admin
             </p>
             <div className="space-y-1 text-[#57534E] tabular-nums">
               <p>Primary WhatsApp: {settings.whatsappNumber}</p>
@@ -879,6 +843,14 @@ export const Storefront: React.FC<StorefrontProps> = ({
                 <Instagram className="w-3.5 h-3.5 text-[#7C2D12]" />
                 <span>{settings.instagramHandle}</span>
               </a>
+              <button
+                type="button"
+                onClick={onOpenAdmin}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D6CEC2] bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#1C1917] transition-colors cursor-pointer"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#7C2D12]" />
+                <span>Admin Portal</span>
+              </button>
             </div>
           </div>
         </div>

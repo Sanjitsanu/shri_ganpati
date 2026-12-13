@@ -1,7 +1,5 @@
 @import "tailwindcss";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 @theme {
   --font-display: "Cormorant Garamond", "Noto Sans Devanagari", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -13,76 +11,11 @@
     scroll-behavior: smooth;
   }
 
-  html.dark {
-    color-scheme: dark;
-  }
-
-  html.dark body {
-    background-color: #141210;
-    color: #F5F2EC;
-  }
-
   h1,
   h2,
   .font-display {
     font-family: var(--font-display);
   }
-}
-
-/* Dark Mode palette adaptations preserving Light Mode unchanged */
-html.dark .bg-\[\#FAF8F5\] {
-  background-color: #141210;
-}
-
-html.dark .bg-\[\#FAF8F5\]\/95 {
-  background-color: rgba(20, 18, 16, 0.95);
-}
-
-html.dark .bg-white {
-  background-color: #1E1B18;
-}
-
-html.dark .bg-\[\#F3EFE8\],
-html.dark .bg-\[\#F3EFE8\]\/60 {
-  background-color: #25211D;
-}
-
-html.dark .border-\[\#E7E0D5\],
-html.dark .border-\[\#D6CEC2\],
-html.dark .border-\[\#F3EFE8\],
-html.dark .divide-\[\#E7E0D5\] > :not(:last-child),
-html.dark .divide-\[\#F3EFE8\] > :not(:last-child) {
-  border-color: #36302B;
-}
-
-html.dark .text-\[\#1C1917\] {
-  color: #F5F2EC;
-}
-
-html.dark .text-\[\#57534E\] {
-  color: #C7BFB6;
-}
-
-html.dark .text-\[\#78716C\] {
-  color: #A69D93;
-}
-
-html.dark .text-\[\#7C2D12\] {
-  color: #F59E0B;
-}
-
-html.dark .hover\:bg-\[\#F3EFE8\]:hover,
-html.dark .hover\:bg-\[\#F3EFE8\]\/60:hover,
-html.dark .hover\:bg-\[\#FAF8F5\]\/70:hover,
-html.dark .hover\:bg-\[\#FAF8F5\]:hover,
-html.dark .hover\:bg-\[\#EAE3D7\]:hover {
-  background-color: #2E2924;
-}
-
-html.dark input,
-html.dark textarea,
-html.dark select {
-  color: #F5F2EC;
 }
 
 .tabular-nums {

@@ -4,18 +4,8 @@ import React, {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
-import {
-  fetchAuthStatus,
-  fetchPublicPrivateSpaceApi,
-  loginAdminApi,
-  logoutAdminApi,
-  recordActivityApi,
-  setupAdminAccountsApi,
-  verifySessionApi,
-} from '../services/adminApi';
 import {
   clearAllImageRecords,
   deleteImageRecord,
@@ -26,20 +16,20 @@ import {
 } from '../services/imageStore';
 import {
   getLocalStorageByteEstimate,
+  loadAdminSession,
   loadCart,
   loadCustomerDetails,
   loadProducts,
   loadSettings,
+  saveAdminSession,
   saveCart,
   saveCustomerDetails,
   saveProducts,
   saveSettings,
 } from '../services/localStore';
 import {
-  AdminIdentity,
   CartItem,
   CustomerDetails,
-  PrivateSpaceInfo,
   Product,
   ProductCategory,
   ShopSettings,
@@ -56,54 +46,19 @@ export interface ProductInput {
   removeExistingImage?: boolean;
 }
 
-const DEFAULT_PRIVATE_SPACE_FALLBACK: PrivateSpaceInfo = {
-  title: 'Private Celebration Lounge',
-  capacityNote: 'Comfortable seating for intimate family & birthday gatherings',
-  pricingNote: 'Custom cake, snack platters & lounge booking packages available',
-  slotsNote: 'Daily celebration slots · Morning, Afternoon & Evening',
-  amenities: [
-    'Sofa & table seating area',
-    'Custom cake & snack counter service',
-    'Birthday decor friendly space',
-  ],
-  bookingOpen: true,
-  updatedAt: Date.now(),
-  updatedBy: 'System',
-};
-
 interface StoreContextValue {
   products: Product[];
   availableProducts: Product[];
   settings: ShopSettings;
   cart: CartItem[];
   customer: CustomerDetails;
-  privateSpaceInfo: PrivateSpaceInfo;
-  setPrivateSpaceInfo: React.Dispatch<React.SetStateAction<PrivateSpaceInfo>>;
-  // Server-backed Admin Auth (held strictly in JS memory, never localStorage)
-  authLoading: boolean;
-  storageConfigured: boolean;
-  storageError: string | null;
-  authConfigured: boolean;
-  adminUser: AdminIdentity | null;
-  authToken: string | null;
-  sessionExpiredNotice: string;
-  clearSessionExpiredNotice: () => void;
-  refreshAuthStatus: () => Promise<void>;
-  setupAdminAccounts: (
-    accounts: Array<{ username: string; password: string }>
-  ) => Promise<void>;
-  loginAdmin: (username: string, password: string) => Promise<AdminIdentity>;
-  logoutAdmin: (expired?: boolean) => Promise<void>;
-  handleUnauthorized: () => void;
-  logAdminAction: (action: string, detail: string) => void;
-  // Light & Dark Theme
-  theme: 'light' | 'dark';
-  toggleTheme: () => void;
-  // Local image & catalog management
+  isAdminUnlocked: boolean;
   imageUrls: Record<string, string>;
   imagesReady: boolean;
   storageStats: StorageStats;
   refreshStorageStats: () => Promise<void>;
+  unlockAdmin: (password: string) => boolean;
+  lockAdmin: () => void;
   updateSettings: (next: ShopSettings) => void;
   addProduct: (input: ProductInput) => Promise<Product>;
   updateProduct: (id: string, input: ProductInput) => Promise<Product | null>;
@@ -141,44 +96,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [customer, setCustomer] = useState<CustomerDetails>(() =>
     loadCustomerDetails()
   );
-  const [privateSpaceInfo, setPrivateSpaceInfo] = useState<PrivateSpaceInfo>(
-    DEFAULT_PRIVATE_SPACE_FALLBACK
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState<boolean>(() =>
+    loadAdminSession()
   );
-
-  // Server auth state in JS memory only
-  const [authLoading, setAuthLoading] = useState<boolean>(true);
-  const [storageConfigured, setStorageConfigured] = useState<boolean>(true);
-  const [storageError, setStorageError] = useState<string | null>(null);
-  const [authConfigured, setAuthConfigured] = useState<boolean>(true);
-  const [adminUser, setAdminUser] = useState<AdminIdentity | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
-  const [inactivityTimeoutMs, setInactivityTimeoutMs] = useState<number>(
-    15 * 60 * 1000
-  );
-  const [sessionExpiredNotice, setSessionExpiredNotice] = useState<string>('');
-  const lastActivityRef = useRef<number>(Date.now());
-
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
-    try {
-      return localStorage.getItem('sgcp_theme_v1') === 'dark' ? 'dark' : 'light';
-    } catch {
-      return 'light';
-    }
-  });
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    try {
-      localStorage.setItem('sgcp_theme_v1', theme);
-    } catch {
-      // Ignore storage quota errors for theme preference
-    }
-  }, [theme]);
-
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, []);
-
   const [imageUrls, setImageUrls] = useState<Record<string, string>>({});
   const [imagesReady, setImagesReady] = useState<boolean>(false);
   const [storageStats, setStorageStats] = useState<StorageStats>({
@@ -186,143 +106,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     imageTotalBytes: 0,
     localStorageBytes: getLocalStorageByteEstimate(),
   });
-
-  const refreshAuthStatus = useCallback(async () => {
-    try {
-      const status = await fetchAuthStatus(authToken);
-      setStorageConfigured(status.storageConfigured !== false);
-      setStorageError(status.storageError || null);
-      setAuthConfigured(status.configured);
-      setInactivityTimeoutMs(status.inactivityTimeoutMs || 15 * 60 * 1000);
-      if (status.authenticated && status.admin && authToken) {
-        setAdminUser(status.admin);
-      } else {
-        setAdminUser(null);
-        setAuthToken(null);
-      }
-    } catch (err) {
-      // Keep fail-closed state on network or storage configuration error
-      setStorageConfigured(false);
-      setStorageError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'Could not reach authentication server or persistent session storage is not configured.'
-      );
-      setAdminUser(null);
-      setAuthToken(null);
-    } finally {
-      setAuthLoading(false);
-    }
-  }, [authToken]);
-
-  useEffect(() => {
-    const cleanPath = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
-    const isAdminRoute =
-      cleanPath === '/owner-access' ||
-      cleanPath === '/owner-dashboard' ||
-      cleanPath.startsWith('/owner-dashboard/') ||
-      cleanPath === '/admin' ||
-      cleanPath.startsWith('/admin/');
-
-    if (isAdminRoute) {
-      void refreshAuthStatus();
-    } else {
-      setAuthLoading(false);
-    }
-
-    void fetchPublicPrivateSpaceApi()
-      .then((info) => setPrivateSpaceInfo(info))
-      .catch(() => {});
-  }, []); // initial boot only
-
-  const logoutAdmin = useCallback(
-    async (expired = false) => {
-      const tokenToRevoke = authToken;
-      setAuthToken(null);
-      setAdminUser(null);
-      if (expired) {
-        setSessionExpiredNotice(
-          'Your admin session expired due to inactivity. Please log in again.'
-        );
-      } else {
-        setSessionExpiredNotice('');
-      }
-      await logoutAdminApi(tokenToRevoke);
-    },
-    [authToken]
-  );
-
-  const handleUnauthorized = useCallback(() => {
-    setAuthToken(null);
-    setAdminUser(null);
-    setSessionExpiredNotice(
-      'Your admin session expired or is invalid. Please log in again.'
-    );
-  }, []);
-
-  // Track user activity & enforce automatic inactivity expiration
-  useEffect(() => {
-    if (!authToken || !adminUser) return;
-
-    lastActivityRef.current = Date.now();
-    const markActive = () => {
-      lastActivityRef.current = Date.now();
-    };
-
-    const events = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'];
-    events.forEach((evt) =>
-      window.addEventListener(evt, markActive, { passive: true })
-    );
-
-    const idleCheckTimer = window.setInterval(() => {
-      if (Date.now() - lastActivityRef.current >= inactivityTimeoutMs) {
-        void logoutAdmin(true);
-      }
-    }, 15_000);
-
-    const serverVerifyTimer = window.setInterval(() => {
-      void verifySessionApi(authToken).then((valid) => {
-        if (!valid) {
-          handleUnauthorized();
-        }
-      });
-    }, 60_000);
-
-    return () => {
-      events.forEach((evt) => window.removeEventListener(evt, markActive));
-      window.clearInterval(idleCheckTimer);
-      window.clearInterval(serverVerifyTimer);
-    };
-  }, [authToken, adminUser, inactivityTimeoutMs, logoutAdmin, handleUnauthorized]);
-
-  const setupAdminAccounts = useCallback(
-    async (accounts: Array<{ username: string; password: string }>) => {
-      await setupAdminAccountsApi(accounts);
-      setAuthConfigured(true);
-    },
-    []
-  );
-
-  const loginAdmin = useCallback(
-    async (username: string, password: string): Promise<AdminIdentity> => {
-      const res = await loginAdminApi(username, password);
-      setAuthToken(res.token);
-      setAdminUser(res.admin);
-      setInactivityTimeoutMs(res.inactivityTimeoutMs || 15 * 60 * 1000);
-      setSessionExpiredNotice('');
-      lastActivityRef.current = Date.now();
-      return res.admin;
-    },
-    []
-  );
-
-  const logAdminAction = useCallback(
-    (action: string, detail: string) => {
-      if (!authToken) return;
-      void recordActivityApi(authToken, action, detail);
-    },
-    [authToken]
-  );
 
   const refreshImageUrls = useCallback(async () => {
     try {
@@ -372,6 +155,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [refreshImageUrls, refreshStorageStats]);
 
+  // Persist products to LocalStorage whenever changed
   useEffect(() => {
     saveProducts(products);
     setStorageStats((prev) => ({
@@ -392,6 +176,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     saveCustomerDetails(customer);
   }, [customer]);
 
+  // Prune cart items if a product was deleted or disabled
   useEffect(() => {
     const validIds = new Set(
       products.filter((p) => p.available).map((p) => p.id)
@@ -407,21 +192,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     [products]
   );
 
-  const updateSettings = useCallback(
-    (next: ShopSettings) => {
-      if (!authToken || !adminUser) return;
-      setSettings(next);
-      logAdminAction('SETTINGS_UPDATE', 'Updated storefront tagline/hours');
+  const unlockAdmin = useCallback(
+    (password: string) => {
+      const valid = password === settings.adminPassword;
+      if (valid) {
+        setIsAdminUnlocked(true);
+        saveAdminSession(true);
+      }
+      return valid;
     },
-    [authToken, adminUser, logAdminAction]
+    [settings.adminPassword]
   );
+
+  const lockAdmin = useCallback(() => {
+    setIsAdminUnlocked(false);
+    saveAdminSession(false);
+  }, []);
+
+  const updateSettings = useCallback((next: ShopSettings) => {
+    setSettings(next);
+  }, []);
 
   const addProduct = useCallback(
     async (input: ProductInput): Promise<Product> => {
-      if (!authToken || !adminUser) {
-        throw new Error('Admin authentication required.');
-      }
-
       const now = Date.now();
       let imageId: string | null = null;
 
@@ -454,18 +247,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
 
       setProducts((prev) => [product, ...prev]);
       await refreshStorageStats();
-      logAdminAction('ADD_PRODUCT', `Added "${product.name}" (${product.category})`);
       return product;
     },
-    [authToken, adminUser, refreshStorageStats, logAdminAction]
+    [refreshStorageStats]
   );
 
   const updateProduct = useCallback(
     async (id: string, input: ProductInput): Promise<Product | null> => {
-      if (!authToken || !adminUser) {
-        throw new Error('Admin authentication required.');
-      }
-
       const existing = products.find((p) => p.id === id);
       if (!existing) return null;
 
@@ -521,22 +309,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
 
       setProducts((prev) => prev.map((p) => (p.id === id ? updated : p)));
       await refreshStorageStats();
-      logAdminAction('EDIT_PRODUCT', `Edited "${updated.name}"`);
       return updated;
     },
-    [authToken, adminUser, products, refreshStorageStats, logAdminAction]
+    [products, refreshStorageStats]
   );
 
   const deleteProduct = useCallback(
     async (id: string) => {
-      if (!authToken || !adminUser) {
-        throw new Error('Admin authentication required.');
-      }
-
       const target = products.find((p) => p.id === id);
       setProducts((prev) => prev.filter((p) => p.id !== id));
 
       if (target?.imageId) {
+        // Only remove image from IndexedDB if no other product references it
         const stillUsed = products.some(
           (p) => p.id !== id && p.imageId === target.imageId
         );
@@ -553,101 +337,63 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
       await refreshStorageStats();
-      if (target) {
-        logAdminAction('DELETE_PRODUCT', `Deleted "${target.name}"`);
-      }
     },
-    [authToken, adminUser, products, refreshStorageStats, logAdminAction]
+    [products, refreshStorageStats]
   );
 
-  const toggleProductAvailability = useCallback(
-    (id: string) => {
-      if (!authToken || !adminUser) return;
-      const target = products.find((p) => p.id === id);
-      setProducts((prev) =>
-        prev.map((p) =>
-          p.id === id
-            ? { ...p, available: !p.available, updatedAt: Date.now() }
-            : p
-        )
-      );
-      if (target) {
-        logAdminAction(
-          'TOGGLE_AVAILABILITY',
-          `Marked "${target.name}" as ${!target.available ? 'Available' : 'Hidden'}`
-        );
-      }
-    },
-    [authToken, adminUser, products, logAdminAction]
-  );
+  const toggleProductAvailability = useCallback((id: string) => {
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === id ? { ...p, available: !p.available, updatedAt: Date.now() } : p
+      )
+    );
+  }, []);
 
-  const quickUpdatePrice = useCallback(
-    (id: string, price: number) => {
-      if (!authToken || !adminUser) return;
-      if (!Number.isFinite(price) || price < 0) return;
-      const target = products.find((p) => p.id === id);
-      const cleanPrice = Math.round(price * 100) / 100;
-      setProducts((prev) =>
-        prev.map((p) =>
-          p.id === id ? { ...p, price: cleanPrice, updatedAt: Date.now() } : p
-        )
-      );
-      if (target) {
-        logAdminAction(
-          'UPDATE_PRICE',
-          `Updated price of "${target.name}" to ₹${cleanPrice}`
-        );
-      }
-    },
-    [authToken, adminUser, products, logAdminAction]
-  );
+  const quickUpdatePrice = useCallback((id: string, price: number) => {
+    if (!Number.isFinite(price) || price < 0) return;
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === id
+          ? {
+              ...p,
+              price: Math.round(price * 100) / 100,
+              updatedAt: Date.now(),
+            }
+          : p
+      )
+    );
+  }, []);
 
   const replaceAllProductsFromBackup = useCallback(
     async (
       nextProducts: Product[],
       nextSettings?: Partial<ShopSettings> | null
     ) => {
-      if (!authToken || !adminUser) {
-        throw new Error('Admin authentication required.');
-      }
       setProducts(nextProducts);
       if (nextSettings) {
         setSettings((prev) => ({
           ...prev,
           tagline: nextSettings.tagline?.trim() || prev.tagline,
           hours: nextSettings.hours?.trim() || prev.hours,
+          adminPassword: nextSettings.adminPassword || prev.adminPassword,
         }));
       }
       await refreshImageUrls();
       await refreshStorageStats();
-      logAdminAction(
-        'BACKUP_RESTORE',
-        `Replaced catalog from backup (${nextProducts.length} products)`
-      );
     },
-    [authToken, adminUser, refreshImageUrls, refreshStorageStats, logAdminAction]
+    [refreshImageUrls, refreshStorageStats]
   );
 
   const mergeProductsFromBackup = useCallback(
     async (nextProducts: Product[]) => {
-      if (!authToken || !adminUser) {
-        throw new Error('Admin authentication required.');
-      }
       setProducts(nextProducts);
       await refreshImageUrls();
       await refreshStorageStats();
-      logAdminAction(
-        'BACKUP_RESTORE',
-        `Merged catalog from backup (${nextProducts.length} total products)`
-      );
     },
-    [authToken, adminUser, refreshImageUrls, refreshStorageStats, logAdminAction]
+    [refreshImageUrls, refreshStorageStats]
   );
 
   const clearCatalogCompletely = useCallback(async () => {
-    if (!authToken || !adminUser) {
-      throw new Error('Admin authentication required.');
-    }
     setProducts([]);
     setCart([]);
     await clearAllImageRecords();
@@ -656,8 +402,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       return {};
     });
     await refreshStorageStats();
-    logAdminAction('CLEAR_CATALOG', 'Cleared all local products and images');
-  }, [authToken, adminUser, refreshStorageStats, logAdminAction]);
+  }, [refreshStorageStats]);
 
   const addToCart = useCallback((productId: string, quantity: number) => {
     const qty = Math.max(1, Math.floor(quantity));
@@ -672,20 +417,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     });
   }, []);
 
-  const updateCartQuantity = useCallback(
-    (productId: string, quantity: number) => {
-      if (quantity <= 0) {
-        setCart((prev) => prev.filter((i) => i.productId !== productId));
-        return;
-      }
-      setCart((prev) =>
-        prev.map((i) =>
-          i.productId === productId ? { ...i, quantity: Math.floor(quantity) } : i
-        )
-      );
-    },
-    []
-  );
+  const updateCartQuantity = useCallback((productId: string, quantity: number) => {
+    if (quantity <= 0) {
+      setCart((prev) => prev.filter((i) => i.productId !== productId));
+      return;
+    }
+    setCart((prev) =>
+      prev.map((i) =>
+        i.productId === productId ? { ...i, quantity: Math.floor(quantity) } : i
+      )
+    );
+  }, []);
 
   const removeFromCart = useCallback((productId: string) => {
     setCart((prev) => prev.filter((i) => i.productId !== productId));
@@ -705,28 +447,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     settings,
     cart,
     customer,
-    privateSpaceInfo,
-    setPrivateSpaceInfo,
-    authLoading,
-    storageConfigured,
-    storageError,
-    authConfigured,
-    adminUser,
-    authToken,
-    sessionExpiredNotice,
-    clearSessionExpiredNotice: () => setSessionExpiredNotice(''),
-    refreshAuthStatus,
-    setupAdminAccounts,
-    loginAdmin,
-    logoutAdmin,
-    handleUnauthorized,
-    logAdminAction,
-    theme,
-    toggleTheme,
+    isAdminUnlocked,
     imageUrls,
     imagesReady,
     storageStats,
     refreshStorageStats,
+    unlockAdmin,
+    lockAdmin,
     updateSettings,
     addProduct,
     updateProduct,

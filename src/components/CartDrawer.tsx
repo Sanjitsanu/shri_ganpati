@@ -10,7 +10,6 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { submitCustomerOrderApi } from '../services/adminApi';
 import {
   buildWhatsAppOrderMessage,
   buildWhatsAppOrderUrl,
@@ -95,19 +94,6 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ open, onClose }) => {
       return;
     }
     setValidationError('');
-    void submitCustomerOrderApi({
-      type: 'order',
-      customerName: customer.name.trim(),
-      customerPhone: customer.phone.trim(),
-      note: customer.note.trim(),
-      items: lineItems.map((i) => ({
-        name: i.product.name,
-        category: i.product.category,
-        quantity: i.quantity,
-        unitPrice: i.product.price,
-      })),
-      totalAmount: grandTotal,
-    });
   };
 
   return (

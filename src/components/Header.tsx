@@ -1,18 +1,22 @@
 import React, { useState } from 'react';
-import { Menu, Moon, ShoppingBag, Sun, X } from 'lucide-react';
+import { Menu, ShoppingBag, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatINR } from '../services/whatsapp';
 
 interface HeaderProps {
+  activeView: 'storefront' | 'admin';
+  onNavigateView: (view: 'storefront' | 'admin') => void;
   onOpenCart: () => void;
   onJumpToSection: (sectionId: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  activeView,
+  onNavigateView,
   onOpenCart,
   onJumpToSection,
 }) => {
-  const { settings, cart, availableProducts, theme, toggleTheme } = useStore();
+  const { settings, cart, availableProducts } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const totalCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -23,7 +27,12 @@ export const Header: React.FC<HeaderProps> = ({
 
   const handleSectionLink = (sectionId: string) => {
     setMobileMenuOpen(false);
-    onJumpToSection(sectionId);
+    if (activeView !== 'storefront') {
+      onNavigateView('storefront');
+      setTimeout(() => onJumpToSection(sectionId), 60);
+    } else {
+      onJumpToSection(sectionId);
+    }
   };
 
   return (
@@ -34,6 +43,7 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           onClick={() => {
             setMobileMenuOpen(false);
+            onNavigateView('storefront');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className="text-left font-display text-base sm:text-xl font-semibold tracking-tight text-[#1C1917] whitespace-nowrap truncate max-w-[215px] sm:max-w-[360px] lg:max-w-none shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9A3412] rounded cursor-pointer"
@@ -42,10 +52,10 @@ export const Header: React.FC<HeaderProps> = ({
           <span>{settings.shopName}</span>
         </button>
 
-        {/* Zone 2: 4 Single-Line Navigation Links */}
+        {/* Zone 2: 5 Single-Line Navigation Links */}
         <nav
           aria-label="Primary Navigation"
-          className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#57534E]"
+          className="hidden lg:flex items-center gap-6 text-sm font-medium text-[#57534E]"
         >
           <button
             type="button"
@@ -75,24 +85,21 @@ export const Header: React.FC<HeaderProps> = ({
           >
             Contact
           </button>
-        </nav>
-
-        {/* Zone 3: Theme Toggle + Primary Action + Mobile Menu Trigger */}
-        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            title={theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E7E0D5] bg-white text-[#57534E] hover:text-[#1C1917] hover:bg-[#F3EFE8] transition-colors shrink-0 cursor-pointer"
+            onClick={() => onNavigateView('admin')}
+            className={`transition-colors whitespace-nowrap shrink-0 py-1 border-b cursor-pointer ${
+              activeView === 'admin'
+                ? 'text-[#7C2D12] border-[#7C2D12] font-semibold'
+                : 'border-transparent hover:text-[#1C1917] hover:border-[#9A3412]'
+            }`}
           >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4 text-[#F59E0B]" />
-            ) : (
-              <Moon className="w-4 h-4" />
-            )}
+            Admin
           </button>
+        </nav>
 
+        {/* Zone 3: 1 Primary Action + Mobile Menu Trigger */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenCart}
@@ -154,6 +161,16 @@ export const Header: React.FC<HeaderProps> = ({
             className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-[#1C1917] hover:bg-[#F3EFE8]"
           >
             Contact &amp; Location
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onNavigateView('admin');
+            }}
+            className="block w-full text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-[#7C2D12] hover:bg-[#F3EFE8]"
+          >
+            Admin Dashboard
           </button>
         </div>
       )}

@@ -10,9 +10,9 @@ import {
 const PRODUCTS_KEY = 'sgcp_products_v1';
 const SETTINGS_KEY = 'sgcp_settings_v2';
 const LEGACY_SETTINGS_KEY = 'sgcp_settings_v1';
-const LEGACY_ADMIN_SESSION_KEY = 'sgcp_admin_unlocked_v1';
 const CART_KEY = 'sgcp_cart_v1';
 const CUSTOMER_KEY = 'sgcp_customer_v1';
+const ADMIN_SESSION_KEY = 'sgcp_admin_unlocked_v1';
 
 export const BUSINESS_INFO = {
   nameHindi: 'श्री गणपति केक पैलेश',
@@ -27,6 +27,7 @@ export const BUSINESS_INFO = {
 } as const;
 
 export const DEFAULT_WHATSAPP_NUMBER = BUSINESS_INFO.primaryWhatsApp;
+export const DEFAULT_ADMIN_PASSWORD = 'ganpati2026';
 
 export const DEFAULT_SETTINGS: ShopSettings = {
   shopName: BUSINESS_INFO.nameEnglish,
@@ -39,6 +40,7 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   instagramHandle: BUSINESS_INFO.instagramHandle,
   instagramUrl: BUSINESS_INFO.instagramUrl,
   hours: 'Open Daily · 8:30 AM – 10:00 PM',
+  adminPassword: DEFAULT_ADMIN_PASSWORD,
 };
 
 function isValidCategory(value: unknown): value is ProductCategory {
@@ -96,17 +98,24 @@ export function saveProducts(products: Product[]): void {
 
 export function loadSettings(): ShopSettings {
   try {
-    // Scrub any legacy client-side password or session flags from browser storage
-    localStorage.removeItem(LEGACY_SETTINGS_KEY);
-    sessionStorage.removeItem(LEGACY_ADMIN_SESSION_KEY);
-
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<ShopSettings> & {
-      adminPassword?: unknown;
-    };
-
-    const clean: ShopSettings = {
+    if (!raw) {
+      const legacyRaw = localStorage.getItem(LEGACY_SETTINGS_KEY);
+      if (legacyRaw) {
+        try {
+          const legacy = JSON.parse(legacyRaw) as Partial<ShopSettings>;
+          return {
+            ...DEFAULT_SETTINGS,
+            adminPassword: legacy.adminPassword || DEFAULT_SETTINGS.adminPassword,
+          };
+        } catch {
+          return DEFAULT_SETTINGS;
+        }
+      }
+      return DEFAULT_SETTINGS;
+    }
+    const parsed = JSON.parse(raw) as Partial<ShopSettings>;
+    return {
       shopName: BUSINESS_INFO.nameEnglish,
       shopNameHindi: BUSINESS_INFO.nameHindi,
       proprietor: BUSINESS_INFO.proprietor,
@@ -117,32 +126,15 @@ export function loadSettings(): ShopSettings {
       instagramHandle: BUSINESS_INFO.instagramHandle,
       instagramUrl: BUSINESS_INFO.instagramUrl,
       hours: parsed.hours?.trim() || DEFAULT_SETTINGS.hours,
+      adminPassword: parsed.adminPassword || DEFAULT_SETTINGS.adminPassword,
     };
-
-    if ('adminPassword' in parsed) {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(clean));
-    }
-
-    return clean;
   } catch {
     return DEFAULT_SETTINGS;
   }
 }
 
 export function saveSettings(settings: ShopSettings): void {
-  const clean: ShopSettings = {
-    shopName: settings.shopName,
-    shopNameHindi: settings.shopNameHindi,
-    proprietor: settings.proprietor,
-    tagline: settings.tagline,
-    whatsappNumber: settings.whatsappNumber,
-    secondaryPhone: settings.secondaryPhone,
-    address: settings.address,
-    instagramHandle: settings.instagramHandle,
-    instagramUrl: settings.instagramUrl,
-    hours: settings.hours,
-  };
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(clean));
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 
 export function loadCart(): CartItem[] {
@@ -184,6 +176,26 @@ export function loadCustomerDetails(): CustomerDetails {
 
 export function saveCustomerDetails(details: CustomerDetails): void {
   localStorage.setItem(CUSTOMER_KEY, JSON.stringify(details));
+}
+
+export function loadAdminSession(): boolean {
+  try {
+    return sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveAdminSession(unlocked: boolean): void {
+  try {
+    if (unlocked) {
+      sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
+    } else {
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    }
+  } catch {
+    // ignore sessionStorage restrictions
+  }
 }
 
 export function getLocalStorageByteEstimate(): number {
